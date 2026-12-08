@@ -235,12 +235,12 @@ pub fn process_lock() -> io::Result<File> {
         .truncate(false)
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW)
-        .open("/run/physlock-rs.lock")?;
+        .open("/run/lockdelve.lock")?;
     let info = file.metadata()?;
     if !info.is_file() || info.uid() != 0 || info.mode() & 0o077 != 0 || info.nlink() != 1 {
         return Err(io::Error::other("untrusted process lock file"));
     }
     retry(|| unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) })
-        .map_err(|e| context("another physlock-rs operation may be active", e))?;
+        .map_err(|e| context("another lockdelve operation may be active", e))?;
     Ok(file)
 }

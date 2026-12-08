@@ -13,6 +13,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::os::fd::FromRawFd;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -57,11 +58,17 @@ fn authenticate(user: &CStr, root: &CStr) -> io::Result<()> {
     }
 }
 
-fn ensure_safe_process() -> io::Result<()> {
-    if unsafe { libc::getuid() } != 0 || unsafe { libc::geteuid() } != 0 {
+fn ensure_safe_process(opts: &Options) -> io::Result<()> {
+    if unsafe { libc::geteuid() } != 0 {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "run as root; setuid installation is not supported",
+            "effective root privileges are required",
+        ));
+    }
+    if opts.switch.is_some() && unsafe { libc::getuid() } != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "switch-only controls require a root caller",
         ));
     }
     for fd in [0, 1, 2] {
@@ -101,22 +108,41 @@ fn ignore_lock_signals() -> io::Result<()> {
     Ok(())
 }
 
+fn check_pam_policy() -> io::Result<()> {
+    let dir = fs::symlink_metadata("/etc/pam.d")?;
+    let policy = fs::symlink_metadata("/etc/pam.d/lockdelve")
+        .map_err(|e| io::Error::new(e.kind(), format!("/etc/pam.d/lockdelve: {e}")))?;
+    if !dir.is_dir()
+        || !policy.is_file()
+        || dir.uid() != 0
+        || policy.uid() != 0
+        || (dir.mode() | policy.mode()) & 0o022 != 0
+    {
+        return Err(io::Error::other(
+            "PAM service and directory must be root-owned and not writable by group or others",
+        ));
+    }
+    Ok(())
+}
+
 fn operate(opts: &Options, mut ready: Option<File>) -> io::Result<()> {
     let _exclusive = vt::process_lock()?;
     let console = vt::Console::open()?;
     if let Some(switch) = opts.switch {
         return console.switch_lock(switch);
     }
+    let original = console.current()?;
+    let caller_uid = unsafe { libc::getuid() };
+    session::authorize_caller(original, caller_uid)?;
     // Require explicit service policy; do not silently fall back to PAM "other".
-    if !fs::metadata("/etc/pam.d/physlock")?.is_file() {
-        return Err(io::Error::other(
-            "/etc/pam.d/physlock is not a regular file",
-        ));
-    }
+    check_pam_policy()?;
 
     ignore_lock_signals()?;
-    let original = console.current()?;
-    let user = session::active_user(original)?;
+    let user = if caller_uid == 0 {
+        session::active_user(original)?
+    } else {
+        session::user_by_uid(caller_uid)?
+    };
     let root = session::user_by_uid(0)?;
     let latched = Cell::new(false);
     let mut sysrq = opts
@@ -157,11 +183,14 @@ fn operate(opts: &Options, mut ready: Option<File>) -> io::Result<()> {
 }
 
 fn dispatch(opts: &Options) -> io::Result<()> {
-    ensure_safe_process()?;
     // Save diagnostics before the console takes over stdin, stdout and stderr.
-    let fd = vt::retry(|| unsafe { libc::fcntl(2, libc::F_DUPFD_CLOEXEC, 3) })?;
+    let fd = vt::retry(|| unsafe { libc::fcntl(2, libc::F_DUPFD_CLOEXEC, 3) }).map_err(|e| {
+        eprintln!("lockdelve: {e}");
+        e
+    })?;
     let mut diagnostics = unsafe { File::from_raw_fd(fd) };
     let run = || -> io::Result<()> {
+        ensure_safe_process(opts)?;
         if !opts.detach || opts.switch.is_some() {
             return operate(opts, None);
         }
@@ -190,7 +219,7 @@ fn dispatch(opts: &Options) -> io::Result<()> {
     };
     let result = run();
     if let Err(e) = &result {
-        let _ = writeln!(diagnostics, "physlock-rs: {e}");
+        let _ = writeln!(diagnostics, "lockdelve: {e}");
     }
     result
 }
@@ -202,20 +231,15 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Action::Version) => {
-            println!("physlock-rs {}", env!("CARGO_PKG_VERSION"));
+            println!("lockdelve {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         Ok(Action::Run(opts)) => match dispatch(&opts) {
             Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                if e.kind() == io::ErrorKind::PermissionDenied {
-                    let _ = writeln!(io::stderr(), "physlock-rs: {e}");
-                }
-                ExitCode::FAILURE
-            }
+            Err(_) => ExitCode::FAILURE,
         },
         Err(e) => {
-            eprintln!("physlock-rs: {e}\n{}", cli::USAGE);
+            eprintln!("lockdelve: {e}\n{}", cli::USAGE);
             ExitCode::FAILURE
         }
     }

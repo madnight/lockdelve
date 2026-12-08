@@ -43,10 +43,10 @@ exec 9>/dev/tty1
 # No getty in this guest. Mark tty1 owned by a throwaway non-root user so
 # session detection selects the user, rather than root, for authentication.
 chown 1000 /dev/tty1
-/bin/physlock-rs -l || fail "switch-only lock"
+/bin/lockdelve -l || fail "switch-only lock"
 blocked 3 || fail "switch-only latch did not block"
 echo "VM SWITCH-ONLY BLOCKED"
-/bin/physlock-rs -L || fail "switch-only unlock"
+/bin/lockdelve -L || fail "switch-only unlock"
 chvt 3 || fail "switch was not restored by -L"
 [ "$(active)" = tty3 ] || fail "wrong target after -L"
 chvt 1 || fail "return to tty1"
@@ -56,14 +56,14 @@ old_printk=$(cat /proc/sys/kernel/printk)
 echo 1 >/proc/sys/kernel/sysrq
 echo '7 4 1 7' >/proc/sys/kernel/printk
 expect_printk=$(cat /proc/sys/kernel/printk)
-/bin/physlock-rs -dms -p "Physlock test" || fail "detached readiness"
+/bin/lockdelve -dms -p "Lockdelve test" || fail "detached readiness"
 locked_vt=$(active)
 [ "$locked_vt" != tty1 ] || fail "detached readiness preceded VT switch"
 [ "$(cat /proc/sys/kernel/sysrq)" = 0 ] || fail "SysRq was not disabled"
 level=$(awk '{print $1}' /proc/sys/kernel/printk)
 [ "$level" = 1 ] || fail "console printk was not lowered"
 blocked 1 || fail "could switch back to original VT before auth"
-if /bin/physlock-rs -L >/dev/null 2>&1; then
+if /bin/lockdelve -L >/dev/null 2>&1; then
     fail "a second instance released the running locker"
 fi
 echo "VM READY FOR WRONG PASSWORD"
@@ -86,8 +86,8 @@ echo "$old_sysrq" >/proc/sys/kernel/sysrq
 echo "$old_printk" >/proc/sys/kernel/printk
 echo "VM AUTHENTICATED: valid PAM authentication restored original VT, switching and sysctls"
 chvt 1 || fail "return to tty1 before account policy test"
-printf '%s\n' 'auth required pam_unix.so' 'account required pam_deny.so' > /etc/pam.d/physlock
-/bin/physlock-rs -d -p "Account policy test" || fail "start account policy test"
+printf '%s\n' 'auth required pam_unix.so' 'account required pam_deny.so' > /etc/pam.d/lockdelve
+/bin/lockdelve -d -p "Account policy test" || fail "start account policy test"
 account_vt=$(active)
 echo "VM READY FOR DENIED ACCOUNT"
 sleep 5
@@ -106,7 +106,7 @@ def initrd(binary, busybox, path, password):
     imports = (binary, pam_dir / "pam_unix.so", pam_dir / "pam_deny.so",
                Path("/usr/sbin/unix_chkpwd"), Path("/sbin/unix_chkpwd"))
     files = {"/bin/busybox": (busybox.read_bytes(), 0o755),
-             "/bin/physlock-rs": (binary.read_bytes(), 0o755),
+             "/bin/lockdelve": (binary.read_bytes(), 0o755),
              "/init": (INIT.encode(), 0o755)}
     for imported in imports:
         if imported != binary:
@@ -114,7 +114,7 @@ def initrd(binary, busybox, path, password):
         for lib in re.findall(r"(?:=>\s+|^\s*)(/\S+) \(", capture(["ldd", imported]), re.M):
             files[lib] = (Path(lib).read_bytes(), 0o755)
     test_hash = subprocess.check_output(
-        ["openssl", "passwd", "-6", "-salt", "physlocktest", "-stdin"],
+        ["openssl", "passwd", "-6", "-salt", "lockdelvetest", "-stdin"],
         input=password, text=True,
     ).strip()
     for location, data, mode in [
@@ -122,7 +122,7 @@ def initrd(binary, busybox, path, password):
         ("/etc/group", "root:x:0:\nguest:x:1000:\n", 0o644),
         ("/etc/shadow", f"root:!:19000:0:99999:7:::\nguest:{test_hash}:19000:0:99999:7:::\n", 0o600),
         ("/etc/nsswitch.conf", "passwd: files\nshadow: files\ngroup: files\n", 0o644),
-        ("/etc/pam.d/physlock", "# Guest only, not for installation\nauth required pam_unix.so debug\naccount required pam_unix.so debug\n", 0o644),
+        ("/etc/pam.d/lockdelve", "# Guest only, not for installation\nauth required pam_unix.so debug\naccount required pam_unix.so debug\n", 0o644),
     ]:
         files[location] = (data.encode(), mode)
     folders = {Path(p) for p in ("/dev", "/sys", "/proc", "/run", "/root", "/home/guest")}
@@ -158,7 +158,7 @@ def wait_for(predicate, seconds=100):
 
 def run(args, binary):
     password = "".join(secrets.choice(string.ascii_lowercase) for _ in range(16))
-    with tempfile.TemporaryDirectory(prefix="physlock-qemu-") as d:
+    with tempfile.TemporaryDirectory(prefix="lockdelve-qemu-") as d:
         wd = Path(d)
         serial = wd / "serial"
         stderr = wd / "qemu.stderr"
@@ -229,7 +229,7 @@ def main():
     parser.add_argument("--kernel", required=True, type=Path)
     parser.add_argument("--busybox", required=True, type=Path)
     parser.add_argument("--bios-dir")
-    parser.add_argument("--binary", default=Path("target/release/physlock-rs"), type=Path)
+    parser.add_argument("--binary", default=Path("target/release/lockdelve"), type=Path)
     args = parser.parse_args()
     run(args, args.binary.resolve(strict=True))
 

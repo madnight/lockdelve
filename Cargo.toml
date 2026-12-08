@@ -6,7 +6,7 @@ license = "MIT"
 description = "Linux virtual console locker"
 
 [[bin]]
-name = "physlock-rs"
+name = "lockdelve"
 path = "src/main.rs"
 
 [features]

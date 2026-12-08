@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
-pub const USAGE: &str = "usage: physlock-rs [-dhLlmsv] [-p MSG]";
+pub const USAGE: &str = "usage: lockdelve [-dhLlmsv] [-p MSG]";
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Options {
     pub detach: bool,

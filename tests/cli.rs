@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 use std::process::{Command, Output};
 fn cli(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_physlock-rs"))
+    Command::new(env!("CARGO_BIN_EXE_lockdelve"))
         .args(args)
         .output()
         .unwrap()
@@ -15,7 +15,7 @@ fn help_and_version_do_not_need_a_console() {
     assert!(version.status.success());
     assert_eq!(
         String::from_utf8_lossy(&version.stdout),
-        "physlock-rs 0.1.0\n"
+        "lockdelve 0.1.0\n"
     );
 }
 #[test]
@@ -26,12 +26,12 @@ fn invalid_command_has_nonzero_status_and_explains_why() {
 }
 #[test]
 fn nonroot_requests_fail_before_trying_to_lock() {
-    if unsafe { libc::getuid() } == 0 {
+    if unsafe { libc::geteuid() } == 0 {
         return;
     }
     for args in [&[][..], &["-d"], &["-l"], &["-L"]] {
         let result = cli(args);
         assert_eq!(result.status.code(), Some(1));
-        assert!(String::from_utf8_lossy(&result.stderr).contains("run as root"));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("effective root privileges"));
     }
 }

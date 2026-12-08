@@ -63,7 +63,7 @@ impl Pam {
         let mut handle = ptr::null_mut();
         let status = unsafe {
             pam_start(
-                c"physlock".as_ptr(),
+                c"lockdelve".as_ptr(),
                 user.as_ptr(),
                 &*conversation,
                 &mut handle,

@@ -20,8 +20,39 @@ compile_error!("choose only one of systemd and elogind");
 )]
 extern "C" {
     fn sd_get_sessions(list: *mut *mut *mut libc::c_char) -> libc::c_int;
+    fn sd_session_is_active(id: *const libc::c_char) -> libc::c_int;
+    fn sd_session_is_remote(id: *const libc::c_char) -> libc::c_int;
     fn sd_session_get_vt(id: *const libc::c_char, vt: *mut u32) -> libc::c_int;
     fn sd_session_get_uid(id: *const libc::c_char, uid: *mut uid_t) -> libc::c_int;
+}
+
+#[cfg(any(feature = "systemd", feature = "elogind"))]
+pub fn authorize_caller(vt: u32, uid: uid_t) -> io::Result<()> {
+    if uid == 0 {
+        return Ok(());
+    }
+    // GUI applications may run under the user manager rather than a login
+    // session. Authorize the owner of the active local foreground VT instead.
+    if logind(vt) == Some(uid) {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "active local console must belong to the caller",
+        ))
+    }
+}
+
+#[cfg(not(any(feature = "systemd", feature = "elogind")))]
+pub fn authorize_caller(_: u32, uid: uid_t) -> io::Result<()> {
+    if uid == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "unprivileged launch requires systemd or elogind support",
+        ))
+    }
 }
 
 #[cfg(any(feature = "systemd", feature = "elogind"))]
@@ -40,7 +71,9 @@ fn logind(vt: u32) -> Option<uid_t> {
         }
         let mut number = 0;
         let mut uid = 0;
-        if unsafe { sd_session_get_vt(session, &mut number) } >= 0
+        if unsafe { sd_session_is_active(session) } > 0
+            && unsafe { sd_session_is_remote(session) } == 0
+            && unsafe { sd_session_get_vt(session, &mut number) } >= 0
             && vt == number
             && unsafe { sd_session_get_uid(session, &mut uid) } >= 0
         {
