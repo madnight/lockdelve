@@ -1,0 +1,18 @@
+[package]
+name = "lockdelve"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Linux virtual console locker"
+
+[[bin]]
+name = "physlock-rs"
+path = "src/main.rs"
+
+[features]
+default = ["systemd"]
+systemd = []
+elogind = []
+
+[dependencies]
+libc = { path = "vendor/libc", version = "=0.2.177" }

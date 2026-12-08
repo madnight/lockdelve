@@ -1,0 +1,8 @@
+VM SWITCH-ONLY BLOCKED
+VM SWITCH-ONLY RESTORED
+VM READY FOR WRONG PASSWORD
+VM WRONG REJECTED
+VM AUTHENTICATED: valid PAM authentication restored original VT, switching and sysctls
+VM READY FOR DENIED ACCOUNT
+VM PASS: switch-only control, wrong password, valid PAM unlock, settings restored, account denial preserved lock
+[   17.338069] reboot: Power down
