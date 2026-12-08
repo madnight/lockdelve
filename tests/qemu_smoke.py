@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: MIT
 """Run real console/PAM checks in a disposable, networkless Linux QEMU guest.
 
 Requires a VT-enabled x86_64 kernel, static BusyBox, QEMU, OpenSSL, and the

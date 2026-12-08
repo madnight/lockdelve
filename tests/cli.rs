@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT
 use std::process::{Command, Output};
 fn cli(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_physlock-rs"))
