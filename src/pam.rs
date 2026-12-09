@@ -89,12 +89,13 @@ impl Drop for Pam {
 pub fn authenticate(user: &CStr) -> io::Result<bool> {
     let mut pam = Pam::start(user)?;
     pam.status = unsafe { pam_authenticate(pam.handle, 0) };
-    if pam.status != SUCCESS {
+    let password_accepted = pam.status == SUCCESS;
+    if !password_accepted {
         return Ok(false);
     }
-    // A correct password must not override PAM account policy.
+    // Both results belong to this fresh PAM handle and this attempt.
     pam.status = unsafe { pam_acct_mgmt(pam.handle, 0) };
-    if pam.status != SUCCESS {
+    if !crate::verification_policy::attempt_accepted(password_accepted, pam.status == SUCCESS) {
         return Ok(false);
     }
     // Upstream treats refresh as best-effort; authorization comes from the two

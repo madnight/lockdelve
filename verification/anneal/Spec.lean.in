@@ -1,0 +1,32 @@
+module
+prelude
+public import Trusted.MirSemantics
+
+@[expose] public section
+
+namespace Spec
+
+open Trusted.MirAst Trusted.MirSemantics
+
+def expected : Bool → Bool → Bool
+  | false, false => @FF@
+  | false, true  => @FT@
+  | true,  false => @TF@
+  | true,  true  => @TT@
+
+def query (left right : Bool) : Query := { args := [.bool left, .bool right] }
+
+def outcome (left right : Bool) : TerminalOut :=
+  .returned ⟨.bool (expected left right), ⟨[]⟩⟩
+
+noncomputable def requirement (program : Program) : Prop :=
+  ∀ left right : Bool,
+    let entry := entryProgForBody program 0
+    SatisfiesPost entry (query left right) (fun result => result = outcome left right) ∧
+      (¬ Diverges entry (query left right)) ∧ Behavior entry (query left right) (outcome left right)
+
+noncomputable def specs : Specs := ⟨fun _ _ => True, requirement⟩
+
+end Spec
+
+end

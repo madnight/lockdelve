@@ -168,7 +168,8 @@ impl<'a> LockConsole<'a> {
         self.console.switch_lock(true)?;
         self.kernel_locked = true;
         *latched = true;
-        if self.console.current()? != self.number {
+        let lock_console_active = self.console.current()? == self.number;
+        if !crate::verification_policy::lock_ready(lock_console_active, self.kernel_locked) {
             return Err(io::Error::other(
                 "foreground VT changed before switching was blocked; recovery required",
             ));

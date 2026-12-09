@@ -1,0 +1,14 @@
+{
+  "launch_permitted": {
+    "inputs": ["real caller is root", "switch-only mode requested"],
+    "expected": [true, false, true, true]
+  },
+  "lock_ready": {
+    "inputs": ["lock console active", "kernel switching block acquired"],
+    "expected": [false, false, false, true]
+  },
+  "attempt_accepted": {
+    "inputs": ["password accepted in this attempt", "account accepted in this attempt"],
+    "expected": [false, false, false, true]
+  }
+}
