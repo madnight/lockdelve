@@ -4,6 +4,7 @@ mod cli;
 mod pam;
 mod session;
 mod sysctl;
+mod verification_policy;
 mod vt;
 
 use cli::{Action, Options};
@@ -65,7 +66,8 @@ fn ensure_safe_process(opts: &Options) -> io::Result<()> {
             "effective root privileges are required",
         ));
     }
-    if opts.switch.is_some() && unsafe { libc::getuid() } != 0 {
+    let caller_is_root = unsafe { libc::getuid() } == 0;
+    if !verification_policy::launch_permitted(caller_is_root, opts.switch.is_some()) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "switch-only controls require a root caller",

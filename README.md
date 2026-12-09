@@ -81,3 +81,35 @@ audited.
 lockdelve is licensed under the [MIT License](LICENSE). The vendored `libc`
 crate retains its own [MIT](vendor/libc/LICENSE-MIT) or
 [Apache-2.0](vendor/libc/LICENSE-APACHE) license.
+
+## Formal verification with Anneal
+
+[Anneal](https://github.com/google/anneal) captures Rust's intermediate
+representation and checks a Lean 4 proof against it. The verification target
+is the same dependency-free Rust module used by the executable, not a second
+implementation of its decisions.
+
+The three selected functions under `src/verification_policy.rs` have
+independent Boolean specifications and a shared Lean proof that exhausts the
+four possible inputs to each function:
+
+| Property | What the proof checks | What it assumes |
+| --- | --- | --- |
+| Root-only console controls | A non-root caller is denied switch-only mode, even if the executable is running with elevated privileges. | The entry point supplies the real UID from `getuid()` and enforces the decision before dispatch. |
+| No premature lock confirmation | The readiness decision is true only when the lock console is active and Linux has accepted the request to block console switching. | The VT layer supplies both observations after acquiring the switching block; a readiness message is sent only after that layer succeeds. |
+| Both checks required to unlock | A normal unlock decision accepts only a successful password check and a successful account check. | The PAM adapter supplies both results from the same fresh handle and attempt; the normal release path requires a successful result. |
+
+On x86-64 Linux, using the toolchain installed by Anneal's
+[alpha guide](https://github.com/google/anneal/blob/anneal-v0.2.0-alpha.16/docs/alpha.md):
+
+```sh
+cargo install cargo-anneal --version '=0.2.0-alpha.16' --locked
+cargo anneal setup
+python3 verification/anneal/verify.py --receipts /tmp/lockdelve-anneal-receipts
+```
+
+Choose a fresh receipts directory for each run. These are selected-function
+proofs; a successful run is not whole-binary verification. PAM, Linux console
+operations, the enforcement call sites, and privileged recovery still require
+code review and integration testing. Anneal and Lean are not runtime
+dependencies and do not ship in the Lockdelve binary.
